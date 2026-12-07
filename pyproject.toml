@@ -1,0 +1,32 @@
+[project]
+name = "sessionplatform"
+version = "0.1.0"
+description = "Session Kit's platform layer: one seam over launchd (macOS) and systemd --user (Linux) for the family's background jobs."
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+classifiers = ["Development Status :: 3 - Alpha"]
+authors = [
+    { name = "Mike Bailey", email = "mike@sessionkit.ai" }
+]
+requires-python = ">=3.11,<3.15"
+# Standard library only, on purpose: every family package depends on this one,
+# so it must never pull anything into their installs.
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/sessionkit/sessionplatform"
+Repository = "https://github.com/sessionkit/sessionplatform"
+
+[build-system]
+requires = ["uv_build>=0.11.9,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

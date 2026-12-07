@@ -1,0 +1,76 @@
+"""A fake `systemctl --user`: scripted units, argv logged.
+
+`FakeSystemctl(tmp)` writes an executable, `systemctl`, and a JSON state file
+beside it; point SESSIONPLATFORM_SYSTEMCTL (or SESSIONKIT_SYSTEMCTL) at
+`fake.program`. It answers `list-units` (loaded units), `show -p ... -- UNIT...`
+(one block per unit; an unknown unit is LoadState=not-found, rc 0, as real
+systemd 249 answers), and `restart` (rc `restart_rc`, default 0). With
+`nobus` set, every call fails as a shell with no user bus does.
+"""
+
+from __future__ import annotations
+
+import json
+import stat
+import sys
+from pathlib import Path
+
+SCRIPT = r"""#!{python}
+import json, sys
+from pathlib import Path
+here = Path(__file__).resolve().parent
+state = json.loads((here / "state.json").read_text())
+args = sys.argv[1:]
+with open(here / "calls.log", "a") as f:
+    f.write(json.dumps(args) + "\n")
+if state.get("nobus"):
+    sys.stderr.write("Failed to connect to bus: No medium found\n")
+    sys.exit(1)
+assert args[0] == "--user", args
+verb = args[1]
+units = state.get("units", {{}})
+if verb == "list-units":
+    for unit, props in units.items():
+        if props.get("LoadState") == "loaded":
+            print(f"{{unit}} loaded {{props.get('ActiveState')}} {{props.get('SubState')}} x")
+    sys.exit(0)
+if verb == "show":
+    names = args[args.index("--") + 1:]
+    blocks = []
+    for unit in names:
+        props = units.get(unit, {{"LoadState": "not-found", "ActiveState": "inactive",
+                                 "SubState": "dead", "MainPID": "0"}})
+        blocks.append("\n".join(f"{{k}}={{v}}" for k, v in {{"Id": unit, **props}}.items()))
+    print("\n\n".join(blocks))
+    sys.exit(0)
+if verb == "restart":
+    sys.exit(state.get("restart_rc", 0))
+sys.stderr.write(f"fake systemctl: no answer for {{args}}\n")
+sys.exit(64)
+"""
+
+
+class FakeSystemctl:
+    def __init__(self, tmp: Path) -> None:
+        self.dir = tmp / "fakesystemctl"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.program = self.dir / "systemctl"
+        self.program.write_text(SCRIPT.format(python=sys.executable), encoding="utf-8")
+        self.program.chmod(self.program.stat().st_mode | stat.S_IXUSR)
+        self.state: dict = {"units": {}}
+        self.save()
+
+    def save(self) -> None:
+        (self.dir / "state.json").write_text(json.dumps(self.state), encoding="utf-8")
+
+    def unit(self, label: str, **props: str) -> FakeSystemctl:
+        base = {"LoadState": "loaded", "ActiveState": "inactive", "SubState": "dead",
+                "MainPID": "0", "ExecMainCode": "0", "ExecMainStatus": "0",
+                "UnitFileState": "enabled", "Restart": "no"}
+        self.state["units"][f"{label}.service"] = {**base, **props}
+        self.save()
+        return self
+
+    def calls(self) -> list[list[str]]:
+        log = self.dir / "calls.log"
+        return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []

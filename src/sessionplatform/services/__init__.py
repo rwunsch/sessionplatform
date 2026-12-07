@@ -1,0 +1,81 @@
+"""The family's background jobs, on either service manager.
+
+`current()` picks the backend, in this order: SESSIONPLATFORM_SERVICE_MANAGER
+or SESSIONKIT_SERVICE_MANAGER (`launchd` or `systemd`), then the platform:
+darwin is launchd, linux with systemd running (/run/systemd/system) is
+systemd --user. Anything else raises NoManager.
+
+A backend (launchd.Launchd, systemd.SystemdUser) answers, in launchd's shapes:
+
+- `listed(home)` -> {label: Listed}: the jobs the manager has loaded.
+- `printed(label)` -> Printed | None: the long form's fields.
+- `job(label, home)` -> a plist-shaped dict | None: the job's file on disk.
+- `job_path`, `job_labels`, `restart(label)` -> Ran.
+- words for a CLI: `unreachable_words`, `list_failed_words`,
+  `status_unreachable_words`, `load_hint`, `restart_fallback`, `log_hint`,
+  `file_word`.
+
+Both raise Unreachable and Failed. `spec` renders a JobSpec to either file.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from sessionplatform.services.base import (
+    PREFIX,
+    Failed,
+    Listed,
+    NoManager,
+    Printed,
+    Ran,
+    Unreachable,
+    first_set,
+)
+from sessionplatform.services.launchd import Launchd
+from sessionplatform.services.spec import JobSpec, render_plist, render_unit
+from sessionplatform.services.systemd import SystemdUser
+
+__all__ = [
+    "MANAGER_VARS",
+    "PREFIX",
+    "SYSTEMD_RUNNING",
+    "Backend",
+    "Failed",
+    "JobSpec",
+    "Launchd",
+    "Listed",
+    "NoManager",
+    "Printed",
+    "Ran",
+    "SystemdUser",
+    "Unreachable",
+    "current",
+    "render_plist",
+    "render_unit",
+]
+
+MANAGER_VARS = ("SESSIONPLATFORM_SERVICE_MANAGER", "SESSIONKIT_SERVICE_MANAGER")
+SYSTEMD_RUNNING = Path("/run/systemd/system")
+
+Backend = Launchd | SystemdUser
+
+
+def current() -> Backend:
+    """The backend for this system. Raises NoManager when there is none."""
+    chosen = first_set(MANAGER_VARS, "").strip().lower()
+    if chosen == "launchd":
+        return Launchd()
+    if chosen == "systemd":
+        return SystemdUser()
+    if chosen:
+        raise NoManager(f"service manager {chosen!r}: give launchd or systemd")
+    if sys.platform == "darwin":
+        return Launchd()
+    if sys.platform.startswith("linux") and SYSTEMD_RUNNING.is_dir():
+        return SystemdUser()
+    raise NoManager(
+        "no service manager: this needs launchd (macOS) or systemd --user "
+        f"(Linux with systemd running); this is {sys.platform}"
+    )
