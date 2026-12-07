@@ -113,6 +113,9 @@ def to_printed(props: dict[str, str]) -> Printed:
             name = signal.strsignal(status)
         except ValueError:
             name = None
+        if name:
+            # BSD libc (macOS) appends the number: "Terminated: 15".
+            name = re.sub(r": \d+$", "", name)
         return Printed(pid=pid, state=state, signal=status, signal_name=name)
     if code == 0:
         return Printed(pid=pid, state=state, never_exited=True)

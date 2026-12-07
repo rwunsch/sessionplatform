@@ -11,6 +11,7 @@ systemd 249 answers), and `restart` (rc `restart_rc`, default 0). With
 from __future__ import annotations
 
 import json
+import os
 import stat
 import sys
 from pathlib import Path
@@ -50,13 +51,29 @@ sys.exit(64)
 """
 
 
+def _write_program(where: Path, name: str, script: str) -> Path:
+    """Write the fake as a program the code under test can exec.
+
+    POSIX: the script itself, with its #! line, made executable. Windows
+    cannot exec a script, so the script goes beside a `.cmd` that runs it with
+    this interpreter.
+    """
+    if os.name != "nt":
+        program = where / name
+        program.write_text(script, encoding="utf-8")
+        program.chmod(program.stat().st_mode | stat.S_IXUSR)
+        return program
+    (where / f"{name}.py").write_text(script, encoding="utf-8")
+    program = where / f"{name}.cmd"
+    program.write_text(f'@"{sys.executable}" "%~dp0{name}.py" %*\r\n', encoding="utf-8")
+    return program
+
+
 class FakeSystemctl:
     def __init__(self, tmp: Path) -> None:
         self.dir = tmp / "fakesystemctl"
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.program = self.dir / "systemctl"
-        self.program.write_text(SCRIPT.format(python=sys.executable), encoding="utf-8")
-        self.program.chmod(self.program.stat().st_mode | stat.S_IXUSR)
+        self.program = _write_program(self.dir, "systemctl", SCRIPT.format(python=sys.executable))
         self.state: dict = {"units": {}}
         self.save()
 

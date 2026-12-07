@@ -120,7 +120,7 @@ def test_the_platform_variable_wins_over_the_kits(tmp_path, monkeypatch):
 
 
 def test_the_backend_words_are_the_kits_byte_for_byte(monkeypatch):
-    monkeypatch.setattr(launchd.os, "getuid", lambda: 501)
+    monkeypatch.setattr(launchd.os, "getuid", lambda: 501, raising=False)
     b = launchd.Launchd()
     assert b.unreachable_words("x") == "launchd's gui/501 cannot be reached from this shell: x"
     assert b.list_failed_words() == "launchctl list failed"

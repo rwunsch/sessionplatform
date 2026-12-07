@@ -6,10 +6,11 @@ live in tmp_path: nothing reads or writes the real user manager.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
-from _fakesystemctl import FakeSystemctl
+from _fakesystemctl import FakeSystemctl, _write_program
 
 from sessionplatform import services
 from sessionplatform.services import systemd
@@ -145,9 +146,9 @@ def test_the_kits_systemctl_variable_still_works(tmp_path, monkeypatch, units):
 
 
 def test_list_units_failing_otherwise_is_failed(tmp_path, monkeypatch, units):
-    prog = tmp_path / "systemctl"
-    prog.write_text("#!/bin/sh\necho boom >&2\nexit 4\n")
-    prog.chmod(0o755)
+    prog = _write_program(
+        tmp_path, "systemctl", f"#!{sys.executable}\nimport sys\nprint('boom', file=sys.stderr)\nsys.exit(4)\n"
+    )
     monkeypatch.setenv("SESSIONPLATFORM_SYSTEMCTL", str(prog))
     with pytest.raises(Failed, match="boom"):
         systemd.SystemdUser(units).listed()

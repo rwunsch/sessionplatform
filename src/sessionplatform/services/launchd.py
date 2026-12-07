@@ -81,7 +81,10 @@ TIMEOUT_S = 20
 
 
 def uid() -> int:
-    return os.getuid()
+    # launchd exists only on macOS. Where os.getuid is missing (Windows) this
+    # is reached only by tests driving a fake launchctl, so any uid will do.
+    getuid = getattr(os, "getuid", None)
+    return getuid() if getuid is not None else 0
 
 
 def domain() -> str:

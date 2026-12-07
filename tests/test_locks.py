@@ -41,7 +41,7 @@ _CHILD = textwrap.dedent(
 
 def _child(path: Path, op: int, mode: str = "rw") -> int:
     return subprocess.run(
-        [sys.executable, "-c", _CHILD, str(path), str(op), mode], timeout=30
+        [sys.executable, "-c", _CHILD, str(path), str(op), mode], check=False, timeout=30
     ).returncode
 
 
