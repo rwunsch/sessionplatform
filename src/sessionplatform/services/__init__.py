@@ -34,6 +34,7 @@ from sessionplatform.services.base import (
     first_set,
 )
 from sessionplatform.services.launchd import Launchd
+from sessionplatform.services.schtasks import render_task_xml
 from sessionplatform.services.spec import JobSpec, render_plist, render_unit
 from sessionplatform.services.systemd import SystemdUser
 
@@ -53,6 +54,7 @@ __all__ = [
     "Unreachable",
     "current",
     "render_plist",
+    "render_task_xml",
     "render_unit",
 ]
 
