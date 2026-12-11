@@ -1,4 +1,4 @@
-"""Suite-wide hooks: no test sees the caller's backend choice or real manager."""
+"""Suite-wide hooks: no test sees the caller's backend choice, real manager or watch kind."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ _OVERRIDES = (
     "SESSIONKIT_LAUNCHCTL",
     "SESSIONPLATFORM_SYSTEMCTL",
     "SESSIONKIT_SYSTEMCTL",
+    "SESSIONPLATFORM_WATCH",
 )
 
 
