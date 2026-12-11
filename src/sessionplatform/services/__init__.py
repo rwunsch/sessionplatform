@@ -1,11 +1,12 @@
 """The family's background jobs, on either service manager.
 
 `current()` picks the backend, in this order: SESSIONPLATFORM_SERVICE_MANAGER
-or SESSIONKIT_SERVICE_MANAGER (`launchd` or `systemd`), then the platform:
-darwin is launchd, linux with systemd running (/run/systemd/system) is
-systemd --user. Anything else raises NoManager.
+or SESSIONKIT_SERVICE_MANAGER (`launchd`, `systemd` or `schtasks`), then the
+platform: darwin is launchd, linux with systemd running (/run/systemd/system)
+is systemd --user, win32 is Task Scheduler. Anything else raises NoManager.
 
-A backend (launchd.Launchd, systemd.SystemdUser) answers, in launchd's shapes:
+A backend (launchd.Launchd, systemd.SystemdUser, schtasks.TaskScheduler)
+answers, in launchd's shapes:
 
 - `listed(home)` -> {label: Listed}: the jobs the manager has loaded.
 - `printed(label)` -> Printed | None: the long form's fields.
@@ -15,7 +16,10 @@ A backend (launchd.Launchd, systemd.SystemdUser) answers, in launchd's shapes:
   `status_unreachable_words`, `load_hint`, `restart_fallback`, `log_hint`,
   `file_word`.
 
-Both raise Unreachable and Failed. `spec` renders a JobSpec to either file.
+SystemdUser and TaskScheduler also install, load, unload, remove and give a
+job's pid. All raise Unreachable and Failed. `spec` renders a JobSpec to a
+plist or a unit; `render_task_xml` to the Windows task that starts its
+supervisor (`supervise`, which nothing here imports: `python -m` runs it).
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from sessionplatform.services.base import (
     first_set,
 )
 from sessionplatform.services.launchd import Launchd
-from sessionplatform.services.schtasks import render_task_xml
+from sessionplatform.services.schtasks import TaskScheduler, render_task_xml
 from sessionplatform.services.spec import JobSpec, render_plist, render_unit
 from sessionplatform.services.systemd import SystemdUser
 
@@ -51,6 +55,7 @@ __all__ = [
     "Printed",
     "Ran",
     "SystemdUser",
+    "TaskScheduler",
     "Unreachable",
     "current",
     "render_plist",
@@ -61,7 +66,7 @@ __all__ = [
 MANAGER_VARS = ("SESSIONPLATFORM_SERVICE_MANAGER", "SESSIONKIT_SERVICE_MANAGER")
 SYSTEMD_RUNNING = Path("/run/systemd/system")
 
-Backend = Launchd | SystemdUser
+Backend = Launchd | SystemdUser | TaskScheduler
 
 
 def current() -> Backend:
@@ -71,13 +76,18 @@ def current() -> Backend:
         return Launchd()
     if chosen == "systemd":
         return SystemdUser()
+    if chosen == "schtasks":
+        return TaskScheduler()
     if chosen:
-        raise NoManager(f"service manager {chosen!r}: give launchd or systemd")
+        # "give launchd or systemd" is read by sessionkit's tests: keep it.
+        raise NoManager(f"service manager {chosen!r}: give launchd or systemd (or schtasks on Windows)")
     if sys.platform == "darwin":
         return Launchd()
     if sys.platform.startswith("linux") and SYSTEMD_RUNNING.is_dir():
         return SystemdUser()
+    if sys.platform == "win32":
+        return TaskScheduler()
     raise NoManager(
-        "no service manager: this needs launchd (macOS) or systemd --user "
-        f"(Linux with systemd running); this is {sys.platform}"
+        "no service manager: this needs launchd (macOS), systemd --user "
+        f"(Linux with systemd running) or Task Scheduler (Windows); this is {sys.platform}"
     )

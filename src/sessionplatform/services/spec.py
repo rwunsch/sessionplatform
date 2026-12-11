@@ -65,9 +65,9 @@ def _check(spec: JobSpec) -> None:
         raise ValueError("keepalive is False, True or 'on-failure'")
 
 
-def render_plist(spec: JobSpec) -> bytes:
-    """A launchd agent plist for SPEC, as plistlib writes it (keys sorted, so
-    the same spec always gives the same bytes)."""
+def plist_dict(spec: JobSpec) -> dict:
+    """SPEC as the plist keys launchd reads: what `render_plist` writes, and
+    what a backend's `job(label)` answers."""
     _check(spec)
     data: dict = {"Label": spec.label, "ProgramArguments": list(spec.argv)}
     if spec.env:
@@ -87,7 +87,13 @@ def render_plist(spec: JobSpec) -> bytes:
         data["StandardOutPath"] = spec.stdout
     if spec.stderr:
         data["StandardErrorPath"] = spec.stderr
-    return plistlib.dumps(data)
+    return data
+
+
+def render_plist(spec: JobSpec) -> bytes:
+    """A launchd agent plist for SPEC, as plistlib writes it (keys sorted, so
+    the same spec always gives the same bytes)."""
+    return plistlib.dumps(plist_dict(spec))
 
 
 _PLAIN = re.compile(r"^[A-Za-z0-9_@%+=:,./-]+$")
