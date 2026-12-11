@@ -10,6 +10,7 @@ Both are pure: they write nothing, load nothing and start nothing.
 
 from __future__ import annotations
 
+import ntpath
 import plistlib
 import re
 from dataclasses import dataclass, field
@@ -42,8 +43,20 @@ class JobSpec:
     abandon_group: bool = False
 
 
+def is_absolute(path: str) -> bool:
+    """PATH is absolute on POSIX ("/...") or on Windows: a drive or UNC root
+    followed by a separator ("C:\\...", "c:/...", "\\\\server\\share\\...").
+    A drive-relative ("C:x") or root-relative ("\\x") Windows path is not:
+    what it names depends on the current drive. (ntpath.isabs is not used
+    alone because its answer for "\\x" changed in Python 3.13.)"""
+    if path.startswith("/"):
+        return True
+    drive, rest = ntpath.splitdrive(path)
+    return bool(drive) and rest.startswith(("\\", "/"))
+
+
 def _check(spec: JobSpec) -> None:
-    if not spec.argv or not spec.argv[0].startswith("/"):
+    if not spec.argv or not is_absolute(spec.argv[0]):
         raise ValueError("argv[0] must be an absolute path")
     for word in (spec.label, *spec.env):
         if not word or any(c.isspace() for c in word) or "/" in word:

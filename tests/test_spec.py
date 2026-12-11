@@ -135,3 +135,19 @@ def test_by_default_neither_file_says_how_to_kill():
     s = JobSpec(label="dev.sessionkit.x", argv=("/bin/x",))
     assert "AbandonProcessGroup" not in plistlib.loads(render_plist(s))
     assert "KillMode" not in render_unit(s)
+
+
+@pytest.mark.parametrize(
+    "argv0",
+    ["C:\\Program Files\\Python\\python.exe", "c:/py/python.exe", "\\\\server\\share\\x.exe"],
+)
+def test_a_windows_absolute_argv0_is_accepted(argv0):
+    spec = JobSpec(label=f"{L}x.t", argv=(argv0, "-m", "x"))
+    assert render_unit(spec).count("ExecStart=") == 1
+    assert plistlib.loads(render_plist(spec))["ProgramArguments"][0] == argv0
+
+
+@pytest.mark.parametrize("argv0", ["C:python.exe", "python.exe", "bin\\python.exe", "\\python.exe"])
+def test_a_relative_or_drive_relative_windows_argv0_is_refused(argv0):
+    with pytest.raises(ValueError, match="absolute"):
+        render_unit(JobSpec(label=f"{L}x.t", argv=(argv0,)))
