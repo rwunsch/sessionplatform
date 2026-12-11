@@ -103,6 +103,14 @@ class Run:
 
     def cleanup(self) -> None:
         if self.proc is not None and self.proc.poll() is None:
+            # Let the supervisor end its job's tree first: a child that has
+            # not yet written its pid would escape the kills below.
+            self.side("stop").parent.mkdir(parents=True, exist_ok=True)
+            self.stop()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
             self.proc.kill()
             self.proc.wait(timeout=5)
         for pid in self.child_pids():
