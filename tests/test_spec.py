@@ -123,3 +123,15 @@ def test_both_renderers_refuse_what_a_manager_would_misread(bad, render):
     fields = {"label": f"{L}voice.talk", "argv": ("/bin/true",), **bad}
     with pytest.raises(ValueError):
         render(JobSpec(**fields))
+
+
+def test_abandon_group_is_launchds_abandon_and_systemds_kill_mode_process():
+    s = JobSpec(label="dev.sessionkit.voice.ears-keeper", argv=("/bin/keeper",), abandon_group=True)
+    assert plistlib.loads(render_plist(s))["AbandonProcessGroup"] is True
+    assert "KillMode=process\n" in render_unit(s)
+
+
+def test_by_default_neither_file_says_how_to_kill():
+    s = JobSpec(label="dev.sessionkit.x", argv=("/bin/x",))
+    assert "AbandonProcessGroup" not in plistlib.loads(render_plist(s))
+    assert "KillMode" not in render_unit(s)

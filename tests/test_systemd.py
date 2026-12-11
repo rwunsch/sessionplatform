@@ -267,3 +267,20 @@ def test_pid_reads_main_pid_of_a_running_unit(fake, units):
     assert b.pid(f"{L}x.t") == 4242
     assert b.pid(f"{L}x.dead") is None
     assert b.pid(f"{L}x.none") is None
+
+
+def test_xdg_config_home_moves_the_unit_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    assert systemd.SystemdUser().unit_dir() == tmp_path / "cfg" / "systemd" / "user"
+
+
+def test_a_relative_xdg_config_home_is_ignored(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", "rel/cfg")
+    assert systemd.SystemdUser().unit_dir(tmp_path) == tmp_path / ".config/systemd/user"
+
+
+def test_parse_unit_reads_kill_mode_process_as_abandon(units):
+    from sessionplatform.services import JobSpec, render_unit
+
+    text = render_unit(JobSpec(label=f"{L}k", argv=("/bin/k",), abandon_group=True))
+    assert systemd.parse_unit(text).get("AbandonProcessGroup") is True

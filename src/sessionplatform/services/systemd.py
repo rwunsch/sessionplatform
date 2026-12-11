@@ -179,6 +179,9 @@ def parse_unit(text: str) -> dict:
                 out["KeepAlive"] = {"SuccessfulExit": False}
             else:
                 out.pop("KeepAlive", None)
+        elif key == "KillMode":
+            if value == "process":
+                out["AbandonProcessGroup"] = True
         elif key in ("StandardOutput", "StandardError"):
             for kind in ("append:", "file:", "truncate:"):
                 if value.startswith(kind):
@@ -241,6 +244,10 @@ class SystemdUser:
     def unit_dir(self, home: Path | None = None) -> Path:
         if self._unit_dir is not None:
             return self._unit_dir
+        if home is None:
+            xdg = os.environ.get("XDG_CONFIG_HOME", "")
+            if xdg and Path(xdg).is_absolute():
+                return Path(xdg) / "systemd" / "user"
         return (home or Path.home()) / ".config" / "systemd" / "user"
 
     def _show(self, labels: list[str]) -> dict[str, dict[str, str]]:

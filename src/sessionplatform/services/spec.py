@@ -37,6 +37,9 @@ class JobSpec:
     stderr: str | None = None
     description: str | None = None
     run_at_load: bool = True
+    #: On stop or restart, kill only the main process and leave its children
+    #: (launchd's AbandonProcessGroup, systemd's KillMode=process).
+    abandon_group: bool = False
 
 
 def _check(spec: JobSpec) -> None:
@@ -63,6 +66,8 @@ def render_plist(spec: JobSpec) -> bytes:
         data["KeepAlive"] = True
     elif spec.keepalive == "on-failure":
         data["KeepAlive"] = {"SuccessfulExit": False}
+    if spec.abandon_group:
+        data["AbandonProcessGroup"] = True
     if spec.throttle is not None:
         data["ThrottleInterval"] = int(spec.throttle)
     if spec.stdout:
@@ -107,6 +112,8 @@ def render_unit(spec: JobSpec) -> str:
     for key in sorted(spec.env):
         lines.append("Environment=" + _quote(f"{key}={spec.env[key]}", dollar=False))
     lines.append(f"Restart={restart}")
+    if spec.abandon_group:
+        lines.append("KillMode=process")
     if spec.throttle is not None:
         lines.append(f"RestartSec={int(spec.throttle)}")
     if spec.stdout:
