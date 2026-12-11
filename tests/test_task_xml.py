@@ -44,7 +44,7 @@ def test_it_is_utf16_with_a_bom_and_says_so():
 
 def test_the_task_is_version_1_2_in_task_schedulers_namespace():
     root = _root()
-    assert root.tag == "{%s}Task" % NS["t"]
+    assert root.tag == f"{{{NS['t']}}}Task"
     assert root.get("version") == "1.2"
     assert _text(root, "t:RegistrationInfo/t:URI") == f"\\sessionkit\\{L}voice.talk"
 
@@ -58,7 +58,7 @@ def test_the_description_is_the_specs_or_the_label():
 def test_it_starts_at_logon_of_this_user():
     root = _root()
     triggers = root.findall("t:Triggers/*", NS)
-    assert [t.tag for t in triggers] == ["{%s}LogonTrigger" % NS["t"]]
+    assert [t.tag for t in triggers] == [f"{{{NS['t']}}}LogonTrigger"]
     assert _text(root, "t:Triggers/t:LogonTrigger/t:UserId") == USER
     assert _text(root, "t:Triggers/t:LogonTrigger/t:Enabled") == "true"
 
