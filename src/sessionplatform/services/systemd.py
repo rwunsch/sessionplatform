@@ -16,6 +16,7 @@ are StandardOutPath/StandardErrorPath, Environment= is EnvironmentVariables.
 
 from __future__ import annotations
 
+import os
 import re
 import signal
 import subprocess
@@ -30,6 +31,7 @@ from sessionplatform.services.base import (
     Unreachable,
     first_set,
 )
+from sessionplatform.services.spec import JobSpec, render_unit
 
 SYSTEMCTL_VARS = ("SESSIONPLATFORM_SYSTEMCTL", "SESSIONKIT_SYSTEMCTL")
 DEFAULT_SYSTEMCTL = "systemctl"
@@ -309,6 +311,48 @@ class SystemdUser:
 
     def restart(self, label: str) -> Ran:
         return self.systemctl("restart", unit_name(label))
+
+    # Installing, starting and stopping: what a package's `install`/`on`/`off` does.
+    def install(self, spec: JobSpec, home: Path | None = None) -> Path:
+        """Write SPEC's unit file (atomically) and reload the user manager.
+        Starts nothing: `load` does. Returns the file's path."""
+        path = self.job_path(spec.label, home)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.tmp")
+        tmp.write_text(render_unit(spec), encoding="utf-8")
+        os.replace(tmp, path)
+        self.systemctl("daemon-reload")
+        return path
+
+    def load(self, label: str, home: Path | None = None) -> Ran:
+        """Start LABEL now; a unit that runs at login is also enabled for the
+        next login (`enable --now`), one with no [Install] is only started."""
+        try:
+            text = self.job_path(label, home).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            text = "[Install]"
+        if "[Install]" in text:
+            return self.systemctl("enable", "--now", unit_name(label))
+        return self.systemctl("start", unit_name(label))
+
+    def unload(self, label: str) -> Ran:
+        """Stop LABEL and keep it from starting at the next login. The file stays."""
+        return self.systemctl("disable", "--now", unit_name(label))
+
+    def remove(self, label: str, home: Path | None = None) -> Ran:
+        """Unload LABEL, delete its unit file, and reload. Quiet when there is no file."""
+        ran = self.unload(label)
+        try:
+            self.job_path(label, home).unlink()
+        except FileNotFoundError:
+            pass
+        self.systemctl("daemon-reload")
+        return ran
+
+    def pid(self, label: str) -> int | None:
+        """The running job's main pid, or None (not running, or unknown)."""
+        got = self.printed(label)
+        return got.pid if got is not None else None
 
     def log_hint(self, label: str) -> str | None:
         return f"journalctl --user -u {unit_name(label)}"

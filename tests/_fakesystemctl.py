@@ -4,7 +4,8 @@
 beside it; point SESSIONPLATFORM_SYSTEMCTL (or SESSIONKIT_SYSTEMCTL) at
 `fake.program`. It answers `list-units` (loaded units), `show -p ... -- UNIT...`
 (one block per unit; an unknown unit is LoadState=not-found, rc 0, as real
-systemd 249 answers), and `restart` (rc `restart_rc`, default 0). With
+systemd 249 answers), and `restart`, `daemon-reload`, `enable`, `disable`,
+`start`, `stop` (rc `<verb>_rc`, `-` as `_`, default 0). With
 `nobus` set, every call fails as a shell with no user bus does.
 """
 
@@ -44,8 +45,8 @@ if verb == "show":
         blocks.append("\n".join(f"{{k}}={{v}}" for k, v in {{"Id": unit, **props}}.items()))
     print("\n\n".join(blocks))
     sys.exit(0)
-if verb == "restart":
-    sys.exit(state.get("restart_rc", 0))
+if verb in ("restart", "daemon-reload", "enable", "disable", "start", "stop"):
+    sys.exit(state.get(verb.replace("-", "_") + "_rc", 0))
 sys.stderr.write(f"fake systemctl: no answer for {{args}}\n")
 sys.exit(64)
 """

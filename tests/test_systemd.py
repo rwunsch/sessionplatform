@@ -193,3 +193,77 @@ def test_the_backend_words_name_systemctl_never_launchctl():
     assert b.load_hint(f"{L}x.t", Path("/u")) == f"systemctl --user enable --now {L}x.t.service"
     assert b.log_hint(f"{L}x.t") == f"journalctl --user -u {L}x.t.service"
     assert b.file_word == "unit"
+
+
+# --- Installing, starting and stopping a job ----------------------------------------
+
+
+def _spec(**kw):
+    from sessionplatform.services import JobSpec
+
+    return JobSpec(label=f"{L}tools.pane-state", argv=("/usr/bin/session", "pane-state", "watch"),
+                   keepalive=True, **kw)
+
+
+def test_install_writes_the_rendered_unit_and_reloads(fake, units):
+    from sessionplatform.services import render_unit
+
+    b = systemd.SystemdUser(units)
+    path = b.install(_spec())
+    assert path == units / f"{L}tools.pane-state.service"
+    assert path.read_text(encoding="utf-8") == render_unit(_spec())
+    assert fake.calls() == [["--user", "daemon-reload"]]
+
+
+def test_install_makes_the_unit_folder(fake, tmp_path):
+    b = systemd.SystemdUser(tmp_path / "a" / "b")
+    assert b.install(_spec()).exists()
+
+
+def test_load_enables_and_starts_a_job_that_runs_at_login(fake, units):
+    assert systemd.SystemdUser(units).load(f"{L}x.t").rc == 0
+    assert fake.calls() == [["--user", "enable", "--now", f"{L}x.t.service"]]
+
+
+def test_load_only_starts_a_job_with_no_install_section(fake, units):
+    b = systemd.SystemdUser(units)
+    b.install(_spec(run_at_load=False))
+    b.load(f"{L}tools.pane-state")
+    assert fake.calls()[-1] == ["--user", "start", f"{L}tools.pane-state.service"]
+
+
+def test_unload_disables_and_stops(fake, units):
+    assert systemd.SystemdUser(units).unload(f"{L}x.t").rc == 0
+    assert fake.calls() == [["--user", "disable", "--now", f"{L}x.t.service"]]
+
+
+def test_remove_unloads_deletes_the_file_and_reloads(fake, units):
+    b = systemd.SystemdUser(units)
+    path = b.install(_spec())
+    b.remove(f"{L}tools.pane-state")
+    assert not path.exists()
+    assert fake.calls()[-2:] == [
+        ["--user", "disable", "--now", f"{L}tools.pane-state.service"],
+        ["--user", "daemon-reload"],
+    ]
+
+
+def test_remove_of_a_job_with_no_file_is_quiet(fake, units):
+    systemd.SystemdUser(units).remove(f"{L}x.none")
+    assert ["--user", "daemon-reload"] in fake.calls()
+
+
+def test_a_failed_enable_is_a_ran_with_its_words(fake, units):
+    fake.state["enable_rc"] = 1
+    fake.save()
+    ran = systemd.SystemdUser(units).load(f"{L}x.t")
+    assert ran.rc == 1 and ran.words == "systemctl exited 1"
+
+
+def test_pid_reads_main_pid_of_a_running_unit(fake, units):
+    fake.unit(f"{L}x.t", ActiveState="active", SubState="running", MainPID="4242")
+    fake.unit(f"{L}x.dead")
+    b = systemd.SystemdUser(units)
+    assert b.pid(f"{L}x.t") == 4242
+    assert b.pid(f"{L}x.dead") is None
+    assert b.pid(f"{L}x.none") is None
