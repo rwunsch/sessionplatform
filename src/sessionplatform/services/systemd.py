@@ -57,6 +57,12 @@ _NO_BUS = re.compile(r"Failed to connect to bus|No medium found|\$DBUS_SESSION_B
 TIMEOUT_S = 20
 
 
+def _umask() -> int:
+    current = os.umask(0)
+    os.umask(current)
+    return current
+
+
 def unit_name(label: str) -> str:
     return f"{label}.service"
 
@@ -320,13 +326,22 @@ class SystemdUser:
         return self.systemctl("restart", unit_name(label))
 
     # Installing, starting and stopping: what a package's `install`/`on`/`off` does.
-    def install(self, spec: JobSpec, home: Path | None = None) -> Path:
+    def install(self, spec: JobSpec, home: Path | None = None, mode: int | None = None) -> Path:
         """Write SPEC's unit file (atomically) and reload the user manager.
-        Starts nothing: `load` does. Returns the file's path."""
+        MODE (e.g. 0o600 for a unit whose environment names a key) is set
+        before the file appears, so it is never readable by others. Starts
+        nothing: `load` does. Returns the file's path."""
         path = self.job_path(spec.label, home)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{path.name}.tmp")
-        tmp.write_text(render_unit(spec), encoding="utf-8")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        fd = os.open(tmp, flags, 0o600 if mode is None else mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(render_unit(spec))
+        if mode is not None:
+            os.chmod(tmp, mode)
+        else:
+            os.chmod(tmp, 0o666 & ~_umask())
         os.replace(tmp, path)
         self.systemctl("daemon-reload")
         return path

@@ -284,3 +284,9 @@ def test_parse_unit_reads_kill_mode_process_as_abandon(units):
 
     text = render_unit(JobSpec(label=f"{L}k", argv=("/bin/k",), abandon_group=True))
     assert systemd.parse_unit(text).get("AbandonProcessGroup") is True
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX modes")
+def test_install_can_write_a_private_unit(fake, units):
+    path = systemd.SystemdUser(units).install(_spec(), mode=0o600)
+    assert path.stat().st_mode & 0o777 == 0o600
