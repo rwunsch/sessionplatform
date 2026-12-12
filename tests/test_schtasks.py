@@ -374,7 +374,8 @@ def test_the_backend_reads_and_stops_a_real_supervisor(fake, jobs, tmp_path):
     pids = tmp_path / "pids"
     body = f"import os, time\nopen({str(pids)!r}, 'a').write(f'{{os.getpid()}}\\n')\ntime.sleep(30)"
     b = backend(jobs, stop_wait_s=5)
-    path = b.install(JobSpec(label=label, argv=(sys.executable, "-c", body), keepalive=True, throttle=0))
+    path = b.install(JobSpec(label=label, argv=(getattr(sys, "_base_executable", None) or sys.executable, "-c", body),
+                             keepalive=True, throttle=0))  # base python: see test_supervise JOB_PY
     sup = subprocess.Popen([sys.executable, "-m", "sessionplatform.services.supervise", str(path)],
                            start_new_session=True)
     try:
@@ -399,5 +400,5 @@ def test_the_backend_reads_and_stops_a_real_supervisor(fake, jobs, tmp_path):
             sup.kill()
             sup.wait(timeout=5)
         for pid in (int(x) for x in pids.read_text().split()) if pids.exists() else ():
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(pid, signal.SIGKILL)
+            with contextlib.suppress(OSError):  # gone: ProcessLookupError, or OSError 87 on Windows
+                os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # no SIGKILL on Windows

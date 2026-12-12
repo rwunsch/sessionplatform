@@ -19,10 +19,15 @@ from pathlib import Path
 
 import pytest
 
+from sessionplatform import procs
 from sessionplatform.services import JobSpec, supervise
 
 L = "dev.sessionkit."
 PY = sys.executable
+#: The python a test JOB runs on. In a Windows venv, python.exe is a launcher that starts the
+#: real interpreter as its child, so a job's own os.getpid() is not the pid the supervisor
+#: started (V130); the jobs here need only the standard library, so they run on the base one.
+JOB_PY = getattr(sys, "_base_executable", None) or sys.executable
 
 
 def wait_for(cond, timeout: float = 5.0, what: str = "condition"):
@@ -35,12 +40,24 @@ def wait_for(cond, timeout: float = 5.0, what: str = "condition"):
     raise AssertionError(f"timed out waiting for {what}")
 
 
-def alive(pid: int) -> bool:
+def hard_kill(pid: int) -> None:
+    """Kill PID now. Windows has no SIGKILL; there os.kill with SIGTERM is TerminateProcess,
+    and a pid already gone is OSError 87, not ProcessLookupError."""
     try:
-        os.kill(pid, 0)
+        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+    except OSError:
+        pass
+
+
+def alive(pid: int) -> bool:
+    # procs.probe, never os.kill(pid, 0): on Windows signal 0 is CTRL_C_EVENT, not a probe.
+    try:
+        procs.probe(pid)
     except ProcessLookupError:
         return False
     except PermissionError:
+        return True
+    if os.name == "nt":  # no zombies there
         return True
     # A zombie is not alive for these tests: reap it if it is ours.
     try:
@@ -67,7 +84,7 @@ class Run:
     def child(self, body: str) -> tuple[str, ...]:
         """argv for a Python child that records its pid, then runs BODY."""
         head = f"import os, sys, time\nopen({str(self.pids)!r}, 'a').write(f'{{os.getpid()}}\\n')\n"
-        return (PY, "-c", head + body)
+        return (JOB_PY, "-c", head + body)
 
     def start(self, **kw) -> subprocess.Popen:
         kw.setdefault("label", f"{L}t")
@@ -115,7 +132,7 @@ class Run:
             self.proc.wait(timeout=5)
         for pid in self.child_pids():
             try:
-                os.kill(pid, signal.SIGKILL)
+                hard_kill(pid)
             except (ProcessLookupError, PermissionError):
                 pass
 
@@ -239,7 +256,12 @@ def test_the_pid_file_names_the_running_child(run):
     pid = wait_for(lambda: run.side("pid").exists() and run.side("pid").read_text().strip(), what="pid file")
     assert int(pid) == child
     st = run.state()
-    assert st["pid"] == child and st["state"] == "running" and st["supervisor"] == run.proc.pid
+    assert st["pid"] == child and st["state"] == "running"
+    if os.name == "nt" and sys.prefix != sys.base_prefix:
+        # A Windows venv's python.exe is a launcher: the supervisor is its child (V130).
+        assert st["supervisor"] != child and alive(st["supervisor"])
+    else:
+        assert st["supervisor"] == run.proc.pid
     assert st["started"] <= time.time()
 
 
