@@ -23,8 +23,13 @@ Each manager program can be swapped for a fake in tests:
 `SESSIONPLATFORM_LAUNCHCTL` / `SESSIONKIT_LAUNCHCTL`, and
 `SESSIONPLATFORM_SYSTEMCTL` / `SESSIONKIT_SYSTEMCTL`.
 
-Not here yet: file watching, audio devices and credential storage. Each
-will be its own module beside `services` when a package needs it.
+`watch.Waiter(path).wait(seconds)` returns when a directory's listing
+changes (any process) or the time runs out: kqueue on macOS, inotify on Linux,
+and a scan every `POLL_INTERVAL` (0.5 s) everywhere else, Windows included.
+`SESSIONPLATFORM_WATCH=poll` forces the scan on any OS.
+
+Not here yet: audio devices and credential storage. Each will be its own
+module beside `services` when a package needs it.
 
 Nothing in this package installs, enables or starts a job. Each package's
 own install decides that.
