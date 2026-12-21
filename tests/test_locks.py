@@ -136,3 +136,34 @@ def test_constants_and_function_are_fcntls_on_posix():
         fcntl.LOCK_UN,
     )
     assert locks.flock is fcntl.flock
+
+
+def test_a_file_object_locks_like_its_descriptor(tmp_path):
+    path = tmp_path / "f"
+    with open(path, "w") as one, open(path) as two:
+        locks.flock(one, locks.LOCK_EX)
+        with pytest.raises(BlockingIOError):
+            locks.flock(two, locks.LOCK_EX | locks.LOCK_NB)
+
+
+def test_open_dir_locks_a_folder_and_leaves_nothing_in_it(tmp_path):
+    folder = tmp_path / "d"
+    folder.mkdir()
+    one, two = locks.open_dir(folder), locks.open_dir(tmp_path / "d" / ".." / "d")
+    try:
+        locks.flock(one, locks.LOCK_EX)
+        with pytest.raises(BlockingIOError):
+            locks.flock(two, locks.LOCK_SH | locks.LOCK_NB)
+        assert list(folder.iterdir()) == []
+        folder.rename(tmp_path / "moved")       # a held lock never stops the move
+    finally:
+        os.close(one)
+        os.close(two)
+
+
+def test_open_dir_refuses_what_is_no_folder(tmp_path):
+    (tmp_path / "file").write_text("")
+    with pytest.raises(FileNotFoundError):
+        locks.open_dir(tmp_path / "none")
+    with pytest.raises(NotADirectoryError):
+        locks.open_dir(tmp_path / "file")
