@@ -131,6 +131,9 @@ def render_unit(spec: JobSpec) -> str:
     for key in sorted(spec.env):
         lines.append("Environment=" + _quote(f"{key}={spec.env[key]}", dollar=False))
     lines.append(f"Restart={restart}")
+    # A job that catches SIGTERM to close down exits 128+15. Counted as a failure, the stopped
+    # unit stays listed as failed, and a replace that waits for it to go gives up.
+    lines.append("SuccessExitStatus=143")
     if spec.abandon_group:
         lines.append("KillMode=process")
     if spec.throttle is not None:

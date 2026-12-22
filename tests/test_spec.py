@@ -23,6 +23,7 @@ Environment=A=1
 Environment="B=has space"
 Environment="C=50%% $HOME"
 Restart=on-failure
+SuccessExitStatus=143
 RestartSec=10
 StandardOutput=append:/home/u/.sessionkit/voice/log/talk.out
 StandardError=append:/home/u/.sessionkit/voice/log/talk.err
@@ -61,6 +62,14 @@ def test_render_unit_then_read_round_trips():
     assert back["EnvironmentVariables"] == spec.env
     assert back["KeepAlive"] is True and back["StandardOutPath"] == "/tmp/o.log"
     assert "StandardErrorPath" not in back
+
+
+def test_a_stop_by_sigterm_is_a_clean_exit():
+    """A Python job that catches SIGTERM to close down exits 128+15. Without this line systemd
+    marks the stopped unit failed and still lists it, so a replace waiting for it to go fails."""
+    for keep in (True, "on-failure", False):
+        spec = JobSpec(label=f"{L}x.t", argv=("/bin/true",), keepalive=keep)
+        assert "\nSuccessExitStatus=143\n" in render_unit(spec)
 
 
 def test_a_job_not_run_at_load_has_no_install_section():
