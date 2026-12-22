@@ -24,6 +24,7 @@ import json
 import os
 import secrets
 import socket
+import time
 import sys
 from collections.abc import Awaitable, Callable
 
@@ -73,9 +74,9 @@ async def start_server(handler: Handler, path: str | os.PathLike[str], **kw) -> 
 
     PATH's folder must exist. It is not removed when the server closes."""
     where = native(path)
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(where)
     if kind() == "unix":
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(where)
         server = await asyncio.start_unix_server(handler, path=where, **kw)
         os.chmod(where, 0o600)
         return server
@@ -115,6 +116,18 @@ async def _admitted(reader: asyncio.StreamReader, token: str) -> bool:
     return hmac.compare_digest(got, token.encode() + b"\n")
 
 
+def _replace(tmp: str, where: str) -> None:
+    """os.replace; Windows refuses it while a client reads the old file, so there again for 1 s."""
+    end = time.monotonic() + 1.0
+    while True:
+        try:
+            return os.replace(tmp, where)
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() >= end:
+                raise
+        time.sleep(0.01)
+
+
 def _write(where: str, port: int, token: str) -> None:
     """The file, whole or not at all, and never readable by others on the way."""
     tmp = f"{where}.{os.getpid()}.tmp"
@@ -124,7 +137,7 @@ def _write(where: str, port: int, token: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"port": port, "token": token}, f)
-        os.replace(tmp, where)
+        _replace(tmp, where)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)

@@ -184,3 +184,18 @@ def test_a_path_too_long_for_a_unix_socket_works_over_tcp(tmp_path, monkeypatch)
 def test_the_kind_follows_the_os(monkeypatch):
     monkeypatch.delenv("SESSIONPLATFORM_LOCALSOCK", raising=False)
     assert localsock.kind() == ("tcp" if sys.platform == "win32" else "unix")
+
+
+def test_a_server_starts_over_a_port_file_a_client_has_open(tmp_path, monkeypatch):
+    """Windows refuses to unlink or replace a file that is open: the new server waits for the reader."""
+    monkeypatch.setenv("SESSIONPLATFORM_LOCALSOCK", "tcp")
+    path = tmp_path / "s.sock"
+    path.write_text('{"port": 1, "token": "old"}')
+    reader = open(path)
+    threading.Timer(0.2, reader.close).start()
+
+    async def main():
+        server = await localsock.start_server(lambda r, w: None, path)
+        server.close()
+    asyncio.run(main())
+    assert '"old"' not in path.read_text()
