@@ -28,6 +28,11 @@ changes (any process) or the time runs out: kqueue on macOS, inotify on Linux,
 and a scan every `POLL_INTERVAL` (0.5 s) everywhere else, Windows included.
 `SESSIONPLATFORM_WATCH=poll` forces the scan on any OS.
 
+`localsock` is a local stream socket found by its path: `start_server(handler,
+path)` and `connect(path, timeout)`. It is a Unix socket on macOS and Linux. On
+Windows the path is a file naming a 127.0.0.1 port and a token the client must
+send first. `SESSIONPLATFORM_LOCALSOCK=tcp` forces that kind on any OS.
+
 Not here yet: audio devices and credential storage. Each will be its own
 module beside `services` when a package needs it.
 
