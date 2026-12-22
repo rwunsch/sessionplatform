@@ -10,15 +10,20 @@ the folder's OWNER, and what an elevated process makes is owned by the
 Administrators group, so the same person's ordinary processes were locked out
 of a mail box they had made from an administrator's prompt. Everything made
 inside inherits the list.
+
+`make(path, parents=False, exist_ok=False)` is `Path(path).mkdir(mode=0o700,
+...)` made that way: PARENTS makes missing parents plainly (the default mode),
+as `Path.mkdir` does, and with EXIST_OK a folder already there is left as it is.
 """
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from . import paths
 
-__all__ = ["mkdir"]
+__all__ = ["make", "mkdir"]
 
 if os.name == "nt":
     import ctypes
@@ -99,3 +104,17 @@ else:
     def mkdir(path: str | os.PathLike[str]) -> None:
         os.mkdir(path, 0o700)
         os.chmod(path, 0o700)           # mkdir's mode is masked by the umask
+
+
+def make(path: str | os.PathLike[str], parents: bool = False, exist_ok: bool = False) -> None:
+    try:
+        mkdir(path)
+    except FileNotFoundError:
+        above = Path(path).parent
+        if not parents or above == Path(path):
+            raise
+        above.mkdir(parents=True, exist_ok=True)
+        make(path, exist_ok=exist_ok)
+    except FileExistsError:
+        if not exist_ok or not os.path.isdir(paths.native(path)):
+            raise
