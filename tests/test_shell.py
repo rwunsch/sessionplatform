@@ -72,3 +72,10 @@ def test_replace_process_hands_a_multiline_argument_over_whole():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=False)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == repr("a b\nc")
+
+
+def test_posix_an_exec_stand_in_that_returns_runs_nothing_else(monkeypatch):
+    monkeypatch.setattr(shell, "WINDOWS", False)
+    monkeypatch.setattr(shell.os, "execvpe", lambda *a: None)
+    monkeypatch.setattr(shell.subprocess, "call", lambda *a, **k: pytest.fail("ran the Windows way on POSIX"))
+    assert shell.replace_process(["bash", "-c", "true"], {"A": "1"}) is None

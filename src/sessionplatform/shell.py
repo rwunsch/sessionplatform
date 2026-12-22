@@ -84,7 +84,9 @@ def replace_process(argv: Sequence[str], env: Mapping[str, str] | None = None) -
     if not WINDOWS:
         if env is None:
             os.execvp(argv[0], list(argv))
-        os.execvpe(argv[0], list(argv), dict(env))
+        else:
+            os.execvpe(argv[0], list(argv), dict(env))
+        return   # only a stand-in exec returns; never fall through to the Windows way
     previous = signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl+C is the child's to handle
     try:
         code = subprocess.call(list(argv), env=None if env is None else dict(env))
