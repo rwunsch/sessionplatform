@@ -21,8 +21,9 @@ State comes from two places: whether the task exists (`schtasks /Query`),
 and the job's pid and last exit from the supervisor's files, mapped into
 launchd's shapes. A task is "loaded" when it exists and has no stop file.
 
-Not done: nothing here has run against a real schtasks yet (the Windows VM
-is the next step); the /Query CSV is read by column position and its column
+Run against the real schtasks on a Windows 11 VM (install, run, restart after a
+forced end, unload, remove). Not checked: a real re-logon;
+the /Query CSV is read by column position and its column
 order is taken from an English Windows 10/11 only; the task's own Status and
 Last Result columns are not read (they are the supervisor's, and localized).
 """
@@ -62,6 +63,8 @@ DEFAULT_SCHTASKS = "schtasks"
 TIMEOUT_S = 30
 #: How long unload waits for a supervisor to see its stop file before /End.
 STOP_WAIT_S = 10.0
+#: How long load waits for the supervisor to say it runs.
+START_WAIT_S = 10.0
 
 #: The Task Scheduler folder every kit task lives in: \sessionkit\<label>.
 FOLDER = "\\sessionkit\\"
@@ -211,7 +214,8 @@ class TaskScheduler:
     """Windows Task Scheduler as a backend. JOB_DIR overrides the folder of
     job files; PYTHON the interpreter the task starts (default: pythonw.exe
     beside this one); USER the task's DOMAIN\\name (default: this user's);
-    STOP_WAIT_S how long unload waits for the supervisor to stop."""
+    STOP_WAIT_S how long unload waits for the supervisor to stop;
+    START_WAIT_S how long load waits for it to start (0: load does not look)."""
 
     name = "schtasks"
     file_word = "job file"
@@ -222,11 +226,13 @@ class TaskScheduler:
         python: str | None = None,
         user: str | None = None,
         stop_wait_s: float = STOP_WAIT_S,
+        start_wait_s: float = START_WAIT_S,
     ) -> None:
         self._job_dir = job_dir
         self._python = python
         self._user = user
         self.stop_wait_s = stop_wait_s
+        self.start_wait_s = start_wait_s
 
     def domain(self) -> str:
         return f"Task Scheduler {FOLDER}"
@@ -365,10 +371,25 @@ class TaskScheduler:
 
     def load(self, label: str, home: Path | None = None) -> Ran:
         """Start LABEL now: remove its stop file, then `schtasks /Run`. A task
-        that runs at logon starts at the next logon too (its trigger)."""
+        that runs at logon starts at the next logon too (its trigger).
+
+        /Run answers SUCCESS once it has asked, whatever becomes of the
+        program, so this waits for the supervisor's own word (its state file):
+        without it the answer is rc 1, never a job called loaded that runs
+        nowhere."""
+        before = self._state(label, home)
         with contextlib.suppress(FileNotFoundError):
             os.unlink(paths.native(self._side(label, "stop", home)))
-        return self.schtasks("/Run", "/TN", task_name(label))
+        ran = self.schtasks("/Run", "/TN", task_name(label))
+        if ran.rc != 0 or not self.start_wait_s:
+            return ran
+        end = time.monotonic() + self.start_wait_s
+        while self._state(label, home) in ({}, before) and self._supervisor_gone(label, home) is not False:
+            if time.monotonic() >= end:
+                return Ran(1, f"the task was started, but its supervisor said nothing in {self.start_wait_s:g}s: "
+                              f"try `python -m {SUPERVISOR} \"{self.job_path(label, home)}\"`", "schtasks")
+            time.sleep(0.05)
+        return ran
 
     def _supervisor_gone(self, label: str, home: Path | None) -> bool | None:
         """True when the state file says the supervisor has stopped or its
@@ -413,7 +434,9 @@ class TaskScheduler:
         return ran
 
     def log_hint(self, label: str) -> str | None:
-        return None
+        """The job's own log; the supervisor writes its words there too."""
+        job = self.job(label) or {}
+        return job.get("StandardErrorPath") or job.get("StandardOutPath")
 
     # The CLI's words.
     def unreachable_words(self, e: Exception) -> str:

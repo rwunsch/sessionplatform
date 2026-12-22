@@ -8,6 +8,7 @@ schtasks does with these calls is for the Windows VM to show.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import signal
 import subprocess
@@ -54,6 +55,7 @@ def backend(jobs: Path, **kw) -> schtasks.TaskScheduler:
     kw.setdefault("user", USER)
     kw.setdefault("python", "C:\\Py\\pythonw.exe")
     kw.setdefault("stop_wait_s", 0.5)
+    kw.setdefault("start_wait_s", 0)       # the fake runs no supervisor to wait for
     return schtasks.TaskScheduler(jobs, **kw)
 
 
@@ -402,3 +404,40 @@ def test_the_backend_reads_and_stops_a_real_supervisor(fake, jobs, tmp_path):
         for pid in (int(x) for x in pids.read_text().split()) if pids.exists() else ():
             with contextlib.suppress(OSError):  # gone: ProcessLookupError, or OSError 87 on Windows
                 os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # no SIGKILL on Windows
+
+
+def _says(b, label, **state):
+    b._side(label, "state").write_text(json.dumps(state))
+
+
+def test_load_is_not_a_success_when_no_supervisor_comes_up(fake, jobs):
+    """Seen on Windows: /Run said SUCCESS, the supervisor could not be imported, nothing ran."""
+    label = f"{L}x.t"
+    b = backend(jobs, start_wait_s=0.2)
+    b.install(JobSpec(label=label, argv=(sys.executable, "-V")))
+    _says(b, label, state="stopped", supervisor=0)          # from the last run: no word of this one
+    ran = b.load(label)
+    assert ran.rc == 1 and "supervisor said nothing" in ran.words
+
+
+def test_load_answers_when_the_supervisor_speaks_or_already_runs(fake, jobs, monkeypatch):
+    label = f"{L}x.t"
+    b = backend(jobs, start_wait_s=5)
+    b.install(JobSpec(label=label, argv=(sys.executable, "-V")))
+    run = b.schtasks
+
+    def runs(*args):
+        if args[0] == "/Run":
+            _says(b, label, state="exited", supervisor=0)    # one that ended at once still spoke
+        return run(*args)
+    monkeypatch.setattr(b, "schtasks", runs)
+    assert b.load(label).rc == 0
+    _says(b, label, state="running", supervisor=os.getpid())
+    monkeypatch.setattr(b, "schtasks", run)
+    assert b.load(label).rc == 0
+
+
+def test_log_hint_is_the_jobs_own_log(fake, jobs):
+    b = backend(jobs)
+    b.install(JobSpec(label=f"{L}x.t", argv=(sys.executable, "-V"), stderr=str(jobs / "t.log")))
+    assert b.log_hint(f"{L}x.t") == str(jobs / "t.log")
