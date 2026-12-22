@@ -31,6 +31,38 @@ def test_it_is_0700_under_any_umask(tmp_path, umask):
     assert stat.S_IMODE((tmp_path / "a").stat().st_mode) == 0o700
 
 
+def test_make_is_path_mkdir_with_its_parents_and_exist_ok(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        private.make(tmp_path / "x" / "y")
+    private.make(tmp_path / "x" / "y" / "z", parents=True)
+    assert (tmp_path / "x" / "y" / "z").is_dir()
+    with pytest.raises(FileExistsError):
+        private.make(tmp_path / "x" / "y" / "z", parents=True)
+    private.make(tmp_path / "x" / "y" / "z", exist_ok=True)
+    (tmp_path / "f").write_text("")
+    with pytest.raises(FileExistsError):
+        private.make(tmp_path / "f", exist_ok=True)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_make_leaves_the_parents_and_what_is_there_alone(tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    private.make(tmp_path / "p" / "q", parents=True)
+    os.chmod(plain, 0o755)
+    private.make(plain, exist_ok=True)
+    mode = [stat.S_IMODE(d.stat().st_mode) for d in (tmp_path / "p" / "q", plain)]
+    assert mode == [0o700, 0o755]
+    (tmp_path / "ref" / "r").mkdir(parents=True)
+    assert (tmp_path / "p").stat().st_mode == (tmp_path / "ref").stat().st_mode
+
+
+@windows
+def test_make_names_the_account_too(tmp_path):
+    private.make(tmp_path / "p" / "q", parents=True)
+    assert "\\" + accounts.login_name().lower() + ":" in _acl(tmp_path / "p" / "q").lower()
+
+
 def _acl(path) -> str:
     return subprocess.run(["icacls", str(path)], capture_output=True, text=True, errors="replace", check=True).stdout
 
