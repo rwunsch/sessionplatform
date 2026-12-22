@@ -79,3 +79,11 @@ def test_posix_an_exec_stand_in_that_returns_runs_nothing_else(monkeypatch):
     monkeypatch.setattr(shell.os, "execvpe", lambda *a: None)
     monkeypatch.setattr(shell.subprocess, "call", lambda *a, **k: pytest.fail("ran the Windows way on POSIX"))
     assert shell.replace_process(["bash", "-c", "true"], {"A": "1"}) is None
+
+
+def test_windows_finds_git_bash_from_a_mingw64_git_on_path(monkeypatch, tmp_path):
+    monkeypatch.setattr(shell, "WINDOWS", True)
+    git = _make(tmp_path / "Git" / "mingw64" / "bin" / "git.exe")
+    want = _make(tmp_path / "Git" / "bin" / "bash.exe")
+    monkeypatch.setattr(shell.shutil, "which", lambda name, path=None: git if name == "git" else None)
+    assert os.path.normcase(shell.bash({"PATH": "x"})) == os.path.normcase(want)

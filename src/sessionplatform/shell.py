@@ -19,6 +19,8 @@ starts a new process and ends this one at once, so the caller's console gets
 its prompt back while the program still runs, and a multi-line argument is not
 quoted for the child. There the program runs as a child with this console;
 Ctrl+C reaches it, not us; and its exit code becomes ours (``SystemExit``).
+Call it from the main thread: Windows' way sets a signal handler, which Python
+allows only there (``ValueError`` elsewhere).
 """
 
 from __future__ import annotations
@@ -54,8 +56,10 @@ def _candidates(environ: Mapping[str, str]) -> list[str]:
         out.append(given)
     git = shutil.which("git", path=environ.get("PATH"))
     if git:
-        root = Path(git).parent.parent       # <Git>\cmd\git.exe -> <Git>
-        out.append(str(root / "bin" / "bash.exe"))
+        here = Path(git).parent
+        # <Git>\cmd\git.exe or <Git>\bin\git.exe -> <Git>; <Git>\mingw64\bin\git.exe -> <Git>
+        for root in (here.parent, here.parent.parent):
+            out.append(str(root / "bin" / "bash.exe"))
     for base in (environ.get("ProgramFiles"), environ.get("ProgramW6432"),
                  environ.get("LOCALAPPDATA") and str(Path(environ["LOCALAPPDATA"]) / "Programs")):
         if base:
