@@ -44,3 +44,20 @@ def test_newlines_are_the_files_own_bytes(fd, tmp_path):
 def test_a_negative_offset_is_refused(fd):
     with pytest.raises(OSError):
         fileio.pread(fd, 1, -1)
+
+
+def test_open_flags_are_the_os_own_or_zero():
+    assert fileio.NOFOLLOW == getattr(os, "O_NOFOLLOW", 0)
+    assert fileio.NONBLOCK == getattr(os, "O_NONBLOCK", 0)
+    assert fileio.BINARY == getattr(os, "O_BINARY", 0)
+
+
+def test_a_binary_write_through_os_open_keeps_every_byte(tmp_path):
+    data = bytes(range(256)) + b"\n\r\n"
+    p = tmp_path / "f"
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | fileio.BINARY, 0o600)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+    assert p.read_bytes() == data

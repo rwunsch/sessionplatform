@@ -17,7 +17,16 @@ from __future__ import annotations
 
 import os
 
-__all__ = ["pread", "pwrite"]
+__all__ = ["BINARY", "NOFOLLOW", "NONBLOCK", "pread", "pwrite"]
+
+#: `os.open` flags for code that runs on both. NOFOLLOW and NONBLOCK are
+#: os.O_NOFOLLOW and os.O_NONBLOCK on POSIX and 0 on Windows, which has
+#: neither (there a symlink needs a privilege to make, and there are no FIFOs
+#: to block on). BINARY is os.O_BINARY on Windows and 0 on POSIX: without it
+#: os.open is in text mode there, and every 0x0A written becomes 0x0D 0x0A.
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+NONBLOCK = getattr(os, "O_NONBLOCK", 0)
+BINARY = getattr(os, "O_BINARY", 0)
 
 if os.name == "nt":
     import msvcrt
