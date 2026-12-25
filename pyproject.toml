@@ -1,6 +1,6 @@
 [project]
 name = "sessionplatform"
-version = "0.1.0"
+version = "0.2.0"
 description = "Session Kit's platform layer: one seam over launchd (macOS) and systemd --user (Linux) for the family's background jobs."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
