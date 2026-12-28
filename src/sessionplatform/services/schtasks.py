@@ -69,6 +69,9 @@ START_WAIT_S = 10.0
 #: The Task Scheduler folder every kit task lives in: \sessionkit\<label>.
 FOLDER = "\\sessionkit\\"
 SUPERVISOR = "sessionplatform.services.supervise"
+#: Normal, as under launchd and systemd. Task Scheduler's own default, 7, is below normal: on a
+#: busy machine a voice capture then waits for its turn and falls behind. 4 to 6 are normal.
+PRIORITY = "5"
 _NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
 _PRINCIPAL = "Author"
 
@@ -96,9 +99,9 @@ def render_task_xml(
 
     The task: a LogonTrigger when the spec runs at load (none otherwise, so
     it starts only on /Run); InteractiveToken at LeastPrivilege; one
-    instance (IgnoreNew); no battery or time limit; hidden; and on a failure
-    of the supervisor itself, a restart every minute, 999 times. The job's
-    own restarts are the supervisor's, not the task's."""
+    instance (IgnoreNew); normal priority; no battery or time limit; hidden;
+    and on a failure of the supervisor itself, a restart every minute, 999
+    times. The job's own restarts are the supervisor's, not the task's."""
     _check(spec)
     for word, what in ((python, "python"), (job_file, "job file")):
         if not is_absolute(word):
@@ -131,7 +134,7 @@ def render_task_xml(
         ("RunOnlyIfIdle", "false"),
         ("WakeToRun", "false"),
         ("ExecutionTimeLimit", "PT0S"),
-        ("Priority", "7"),
+        ("Priority", PRIORITY),
     ):
         _sub(settings, tag, text)
     restart = _sub(settings, "RestartOnFailure")

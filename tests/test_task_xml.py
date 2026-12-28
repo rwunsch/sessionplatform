@@ -89,6 +89,7 @@ def test_with_no_user_neither_trigger_nor_principal_names_one():
         ("DisallowStartIfOnBatteries", "false"),
         ("StopIfGoingOnBatteries", "false"),
         ("ExecutionTimeLimit", "PT0S"),
+        ("Priority", "5"),  # normal: the default, 7, starves a voice capture on a busy machine
         ("Hidden", "true"),
         ("AllowStartOnDemand", "true"),
         ("Enabled", "true"),
